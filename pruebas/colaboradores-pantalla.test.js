@@ -99,6 +99,20 @@ describe('la tabla de colaboradores', () => {
     expect(await screen.findByRole('link', { name: 'https://app.test/invitacion/abc123' })).toBeTruthy();
   });
 
+  it('322b. si el correo falla, lo dice y enseña el enlace para pasárselo a mano', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, enlace: 'https://app.test/invitacion/zzz', correoFallido: true } });
+    render(<TablaColaboradores />);
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Añadir colaborador' }));
+    fireEvent.change(screen.getByPlaceholderText('Nombre y apellidos'), { target: { value: 'Carla Ruiz' } });
+    fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'carla@ejemplo.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
+
+    expect(await screen.findByText(/no se pudo mandar el correo/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'https://app.test/invitacion/zzz' })).toBeTruthy();
+    expect(screen.queryByText(/Invitación enviada/)).toBeNull();
+  });
+
   it('323. si ya tenía cuenta lo dice, sin mandar ninguna invitación nueva', async () => {
     red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, yaExistia: true, colaborador: { nombre: 'Ana López' } } });
     render(<TablaColaboradores />);

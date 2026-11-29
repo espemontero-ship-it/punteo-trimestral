@@ -48,7 +48,7 @@ export default function TablaColaboradores() {
       if (r.yaExistia) {
         setResultado({ tipo: 'existente', nombre: r.colaborador.nombre });
       } else {
-        setResultado({ tipo: 'invitado', enlace: r.enlace });
+        setResultado({ tipo: r.correoFallido ? 'invitado_sin_correo' : 'invitado', enlace: r.enlace });
       }
       cargar();
     } finally {
@@ -184,6 +184,11 @@ export default function TablaColaboradores() {
         {resultado?.tipo === 'invitado' && (
           <p className="dialogo-cuerpo" style={{ marginTop: 12 }}>
             Invitación enviada. Si el correo aún no está configurado, este es el enlace: <a href={resultado.enlace}>{resultado.enlace}</a>
+          </p>
+        )}
+        {resultado?.tipo === 'invitado_sin_correo' && (
+          <p className="dialogo-cuerpo" style={{ marginTop: 12 }}>
+            La invitación está creada, pero no se pudo mandar el correo. Pásale tú este enlace: <a href={resultado.enlace}>{resultado.enlace}</a>
           </p>
         )}
         {resultado?.tipo === 'existente' && (
