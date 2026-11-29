@@ -240,11 +240,12 @@ const SECCIONES_ADMIN = [
         <p>
           Cuando una línea ya tiene su pago, la columna enseña siempre el nombre de ese pago y aparece una <strong>✕</strong> al lado para <strong>quitar el vínculo</strong>
           si te has equivocado. El pago vuelve a la pestaña LarpManager y la línea deja de decir de quién es — pero
-          <em> no cambia de estado</em>: si estaba resuelta sigue resuelta, y eso se cambia a mano en Estado.
+          <em> no cambia de estado</em>: si estaba resuelta sigue resuelta, y eso se cambia a mano en Estado. Si la nota de la
+          línea es la que puso la app sola (&quot;ingreso ticket…&quot;), también se quita; si la habías cambiado, se queda.
         </p>
         <p>
           Hay una excepción: si el ingreso del banco ya estaba <strong>resuelto</strong> cuando subes el CSV, el pago
-          que le corresponde se enlaza solo a esa línea, si no tenía ya otro pago. No le cambia el estado ni la nota, solo pone de quién es, y la
+          que le corresponde se enlaza solo a esa línea, si no tenía ya otro pago. No le cambia el estado: solo pone de quién es y, si no tenía nota, le escribe &quot;ingreso ticket - proyecto&quot;. La
           <strong> ✕</strong> sirve para quitarlo si no era ese. A las líneas pendientes, en cambio, solo se les
           propone.
         </p>
@@ -254,6 +255,11 @@ const SECCIONES_ADMIN = [
           que llevan su nombre en el concepto o cuadran de importe arriba del todo, y un buscador porque el banco muchas
           veces no escribe el apellido (&quot;Registration fee 2 of Calum&quot;). Los pagos que ya pusiste en
           <em> ignorar</em> salen también, para que los veas, pero sin botón: primero hay que devolverlos a pendiente.
+        </p>
+        <p>
+          Al enlazar un pago a una línea —a mano, aceptando la propuesta o sola—, si la línea no tiene nota recibe
+          <strong> ingreso ticket - Proyecto</strong> (solo <em>ingreso ticket</em> si no se conoce el proyecto, que sale de
+          la línea o, si no tiene, del evento del pago). Una nota que ya estuviera escrita nunca se pisa.
         </p>
 
         <h4>Devoluciones</h4>
@@ -265,7 +271,9 @@ const SECCIONES_ADMIN = [
         </p>
         <p>
           Una devolución ya marcada se lee como <em>Devolución — nombre del jugador</em>, con un <strong>✎</strong> al lado, en la columna Nota,
-          para corregir el nombre. Una devolución no tiene proveedor ni factura: en esa columna verás un guion.
+          para corregir el nombre. Una devolución no tiene proveedor ni factura: en esa columna verás un guion. Al marcarla, su nota pasa a ser
+          <strong> devolución - nombre del jugador</strong> si no tenía otra (solo <em>devolución</em> si no hay nombre). Es la nota
+          que sale en el excel de la gestoría; en pantalla sigues viendo <em>Devolución — nombre</em>.
         </p>
 
         <h4>Enviar a gestoría</h4>
@@ -390,8 +398,8 @@ const SECCIONES_ADMIN = [
           propuesta como una píldora en la columna <strong>Movimiento</strong>: pulsas el texto y queda enlazado, pulsas
           la ✕ y se descarta. Lo hace así porque un acierto falso, cerrado en silencio, deja un ingreso dado por cobrado
           sin haberlo cobrado. La única excepción son los ingresos del banco que tú ya habías dejado resueltos: al subir
-          el CSV reciben su pago solos, sin cambiarles el estado ni la nota, y se quita con la ✕ de su línea en
-          Movimientos.
+          el CSV reciben su pago solos, sin cambiarles el estado (y con la nota <em>ingreso ticket - proyecto</em> si no tenían
+          ninguna), y se quita con la ✕ de su línea en Movimientos.
         </div>
 
         <h4>Los dos botones</h4>
