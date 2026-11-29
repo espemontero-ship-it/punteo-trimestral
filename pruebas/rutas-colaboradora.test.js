@@ -4,9 +4,9 @@ import bcrypt from 'bcryptjs';
 import { lector } from './ayuda.js';
 import { crearTokenSesion, SESSION_COOKIE } from '../lib/auth.cjs';
 import { analizarFactura } from '../lib/facturaMatcher.cjs';
-import { buscarOCrearLote, subirFacturaLote, listarFacturasDeLote } from '../lib/lotes.cjs';
+import { buscarOCrearLote, subirFacturaLote, listarFacturasDeLote, listarTodosLosLotes } from '../lib/lotes.cjs';
 import { cerrarProyecto } from '../lib/proyectos.cjs';
-import { actualizarProyectoColaborador, obtenerColaborador, crearColaboradores } from '../lib/colaboradores.cjs';
+import { actualizarProyectoColaborador, obtenerColaborador, crearColaboradores, registrarAcceso } from '../lib/colaboradores.cjs';
 import { PATCH as cambiarColaborador } from '../app/api/colaboradores/[id]/route.js';
 import { POST as subirGeneral } from '../app/api/colaborador/facturas-generales/route.js';
 import { GET as verLoteColaboradora } from '../app/api/colaborador/lotes/[id]/route.js';
@@ -161,6 +161,27 @@ describe('crear colaboradores con su proyecto', () => {
     const { rows } = await query(`SELECT 1 FROM colaboradores WHERE usuario = 'prueba-colab-b2@ejemplo.test'`);
     expect(rows).toHaveLength(0);
     await query(`DELETE FROM colaboradores WHERE usuario = $1`, [nuevas[0].usuario]);
+  });
+});
+
+describe('la lista de colaboradores con lo subido y si han entrado', () => {
+  it('248. cada persona sale con lo subido, lo pagado y lo pendiente de su proyecto marcado, y con si ha entrado', async () => {
+    const { a, b, loteA, proyectoId } = await montar();
+    const f1 = await facturaEn(loteA, 45);
+    const f2 = await facturaEn(loteA, 30);
+    await query(`UPDATE facturas SET estado_revision = 'pagada' WHERE id = $1`, [f2]);
+    await query(`UPDATE colaboradores SET ultimo_acceso = NULL WHERE id IN ($1, $2)`, [a, b]);
+    await actualizarProyectoColaborador(a, proyectoId);
+
+    const fila = id => listarTodosLosLotes().then(l => l.find(x => String(x.colaborador_id) === String(id)));
+    expect(await fila(a)).toMatchObject({ total_subido: 75, total_pagado: 30, pendiente_de_pagar: 45, ha_entrado: false });
+    expect(await fila(b)).toMatchObject({ total_subido: null, total_pagado: null, pendiente_de_pagar: null, ha_entrado: false });
+
+    await registrarAcceso(a);
+    expect((await fila(a)).ha_entrado).toBe(true);
+    expect((await fila(b)).ha_entrado).toBe(false);
+    await query(`UPDATE colaboradores SET proyecto_id = NULL WHERE id = $1`, [a]);
+    expect(f1).toBeTruthy();
   });
 });
 

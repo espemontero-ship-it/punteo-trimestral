@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { verTokenPendiente, consumirToken } = require('../../../../lib/tokens.cjs');
-const { crearColaboradorDesdeInvitacion, existeColaborador } = require('../../../../lib/colaboradores.cjs');
+const { crearColaboradorDesdeInvitacion, existeColaborador, registrarAcceso } = require('../../../../lib/colaboradores.cjs');
 const { crearTokenSesion, SESSION_COOKIE, DURACION_MS } = require('../../../../lib/auth.cjs');
 
 export async function GET(request, { params }) {
@@ -37,6 +37,7 @@ export async function POST(request, { params }) {
     throw err;
   }
 
+  await registrarAcceso(colaborador.id);
   const sessionToken = await crearTokenSesion({ rol: 'colaborador', colaboradorId: colaborador.id, nombre: colaborador.nombre });
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   const response = Response.json({ ok: true, redirect: '/colaborador' });

@@ -41,6 +41,23 @@ describe('la tabla de colaboradores', () => {
     expect(screen.getAllByRole('combobox').map(s => s.value)).toEqual(['5', 'activo', 'no', 'no', '', 'inactivo', 'si', 'no']);
   });
 
+  it('320d. enseña lo subido, lo pagado y lo pendiente del proyecto marcado, y una marca si ya ha entrado', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [
+      lote({ total_subido: 75, total_pagado: 30, pendiente_de_pagar: 45, ha_entrado: true }),
+      lote({ id: null, colaborador_id: 9, colaborador_nombre: 'Carla Ruiz', colaborador_usuario: 'carla@ejemplo.test', proyecto_id: null, evento: null, total_subido: null, total_pagado: null, pendiente_de_pagar: null, ha_entrado: false }),
+    ] }, '/api/proyectos': proyectosAbiertos });
+    render(<TablaColaboradores />);
+
+    const ana = (await screen.findByText('Ana López')).closest('[role=row]');
+    expect(within(ana).getByText('75.00€')).toBeTruthy();
+    expect(within(ana).getByText('30.00€')).toBeTruthy();
+    expect(within(ana).getByText('45.00€')).toBeTruthy();
+    expect(within(ana).getByText('✓')).toBeTruthy();
+    const carla = screen.getByText('Carla Ruiz').closest('[role=row]');
+    expect(within(carla).queryByText('✓')).toBeNull();
+    expect(within(carla).queryByText(/€/)).toBeNull();
+  });
+
   it('320b. el desplegable de proyecto solo ofrece los abiertos', async () => {
     red = fetchDeMentira({ '/api/lotes': { lotes: [lote()] }, '/api/proyectos': proyectosAbiertos });
     render(<TablaColaboradores />);

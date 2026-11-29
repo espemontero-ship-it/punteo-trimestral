@@ -1,5 +1,5 @@
 const { crearTokenSesion, SESSION_COOKIE, DURACION_MS } = require('../../../lib/auth.cjs');
-const { verificarColaborador } = require('../../../lib/colaboradores.cjs');
+const { verificarColaborador, registrarAcceso } = require('../../../lib/colaboradores.cjs');
 
 export async function POST(request) {
   const { usuario, password } = await request.json();
@@ -16,6 +16,8 @@ export async function POST(request) {
   if (colaborador.estado === 'inactivo') {
     return Response.json({ error: 'Tu cuenta está inactiva. Habla con la administración.' }, { status: 403 });
   }
+
+  await registrarAcceso(colaborador.id);
 
   const payload = { rol: colaborador.rol, colaboradorId: colaborador.id, nombre: colaborador.nombre };
   const redirect = colaborador.rol === 'admin' ? '/' : '/colaborador';

@@ -4,6 +4,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { apiFetch } from '../lib/toast';
 import { Modal } from './Modal';
 
+const COLUMNAS = '1fr 1fr 170px 90px 90px 90px 80px 90px 110px 140px';
+const importe = n => (n === null || n === undefined ? <span className="vacio">—</span> : `${Number(n).toFixed(2)}€`);
+
 export default function TablaColaboradores() {
   const [filas, setFilas] = useState([]);
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -130,10 +133,14 @@ export default function TablaColaboradores() {
 
       <div className="tabla-movimientos-envoltura" role="table" style={{ marginTop: 8 }}>
         <div role="rowgroup">
-          <div role="row" className="fila-tabla-cabecera" style={{ gridTemplateColumns: '1fr 1fr 170px 90px 110px 140px' }}>
+          <div role="row" className="fila-tabla-cabecera" style={{ gridTemplateColumns: COLUMNAS }}>
             <div role="columnheader" className="celda">Nombre</div>
             <div role="columnheader" className="celda">Correo</div>
             <div role="columnheader" className="celda">Proyecto</div>
+            <div role="columnheader" className="celda">Subido</div>
+            <div role="columnheader" className="celda">Pagado</div>
+            <div role="columnheader" className="celda">Pendiente</div>
+            <div role="columnheader" className="celda">Ha entrado</div>
             <div role="columnheader" className="celda">Estado</div>
             <div role="columnheader" className="celda">Puede invitar</div>
             <div role="columnheader" className="celda">Sube facturas NOL</div>
@@ -141,7 +148,7 @@ export default function TablaColaboradores() {
         </div>
         <div role="rowgroup">
           {filasVisibles.map(l => (
-            <div key={l.colaborador_id} role="row" className="fila-tabla" style={{ gridTemplateColumns: '1fr 1fr 170px 90px 110px 140px' }}>
+            <div key={l.colaborador_id} role="row" className="fila-tabla" style={{ gridTemplateColumns: COLUMNAS }}>
               <div role="cell" className="celda">
                 {l.id ? <a href={`/lotes/${l.id}`} style={{ color: 'inherit' }}>{l.colaborador_nombre}</a> : l.colaborador_nombre}
               </div>
@@ -153,6 +160,10 @@ export default function TablaColaboradores() {
                   {proyectosAbiertos.map(p => <option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
                 </select>
               </div>
+              <div role="cell" className="celda">{importe(l.total_subido)}</div>
+              <div role="cell" className="celda">{importe(l.total_pagado)}</div>
+              <div role="cell" className="celda">{importe(l.pendiente_de_pagar)}</div>
+              <div role="cell" className="celda">{l.ha_entrado ? '✓' : <span className="vacio">—</span>}</div>
               <div role="cell" className="celda">
                 <select className="select-estado" value={l.colaborador_estado} onChange={e => cambiarEstado(l.colaborador_id, e.target.value)}>
                   <option value="activo">activo</option>
