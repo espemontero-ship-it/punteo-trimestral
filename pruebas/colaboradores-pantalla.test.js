@@ -58,6 +58,29 @@ describe('la tabla de colaboradores', () => {
     expect(within(carla).queryByText(/€/)).toBeNull();
   });
 
+  it('320e. pulsar el título de una columna ordena la lista, otra vez la invierte y la tercera la quita; lo que no tiene dato queda al final', async () => {
+    const persona = (id, nombre, pendiente) => lote({ id: null, colaborador_id: id, colaborador_nombre: nombre, colaborador_usuario: `${nombre}@ejemplo.test`.toLowerCase(), pendiente_de_pagar: pendiente, total_subido: pendiente });
+    red = fetchDeMentira({ '/api/lotes': { lotes: [persona(1, 'Zoe', 30), persona(2, 'Ana', null), persona(3, 'Mar', 80)] }, '/api/proyectos': proyectosAbiertos });
+    render(<TablaColaboradores />);
+    await screen.findByText('Zoe');
+    const nombres = () => screen.getAllByRole('row').slice(1).map(r => within(r).getAllByRole('cell')[0].textContent);
+    const pulsar = titulo => fireEvent.click(screen.getByText(new RegExp(`^${titulo}`)));
+
+    expect(nombres()).toEqual(['Zoe', 'Ana', 'Mar']);
+    pulsar('Pendiente');
+    expect(nombres()).toEqual(['Mar', 'Zoe', 'Ana']);
+    expect(screen.getByText('Pendiente ▼')).toBeTruthy();
+    pulsar('Pendiente');
+    expect(nombres()).toEqual(['Zoe', 'Mar', 'Ana']);
+    pulsar('Pendiente');
+    expect(nombres()).toEqual(['Zoe', 'Ana', 'Mar']);
+
+    pulsar('Nombre');
+    expect(nombres()).toEqual(['Ana', 'Mar', 'Zoe']);
+    pulsar('Nombre');
+    expect(nombres()).toEqual(['Zoe', 'Mar', 'Ana']);
+  });
+
   it('320b. el desplegable de proyecto solo ofrece los abiertos', async () => {
     red = fetchDeMentira({ '/api/lotes': { lotes: [lote()] }, '/api/proyectos': proyectosAbiertos });
     render(<TablaColaboradores />);

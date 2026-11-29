@@ -5,6 +5,27 @@ import { apiFetch } from '../lib/toast';
 import { Modal } from './Modal';
 
 const COLUMNAS = '1fr 1fr 170px 90px 90px 90px 80px 90px 110px 140px';
+const CABECERAS = [
+  { titulo: 'Nombre', campo: 'colaborador_nombre', tipo: 'texto' },
+  { titulo: 'Correo', campo: 'colaborador_usuario', tipo: 'texto' },
+  { titulo: 'Proyecto', campo: 'evento', tipo: 'texto' },
+  { titulo: 'Subido', campo: 'total_subido', tipo: 'numero' },
+  { titulo: 'Pagado', campo: 'total_pagado', tipo: 'numero' },
+  { titulo: 'Pendiente', campo: 'pendiente_de_pagar', tipo: 'numero' },
+  { titulo: 'Ha entrado', campo: 'ha_entrado', tipo: 'logico', primero: 'asc' },
+  { titulo: 'Estado', campo: 'colaborador_estado', tipo: 'texto' },
+  { titulo: 'Puede invitar', campo: 'colaborador_puede_invitar', tipo: 'logico' },
+  { titulo: 'Sube facturas NOL', campo: 'colaborador_puede_subir_facturas_generales', tipo: 'logico' },
+];
+
+const valorDeOrden = (fila, { campo, tipo }) => {
+  const v = fila[campo];
+  if (v === null || v === undefined || v === '') return null;
+  if (tipo === 'numero') return Number(v);
+  if (tipo === 'logico') return v ? 1 : 0;
+  return String(v);
+};
+
 const importe = n => (n === null || n === undefined ? <span className="vacio">—</span> : `${Number(n).toFixed(2)}€`);
 
 export default function TablaColaboradores() {
@@ -16,6 +37,7 @@ export default function TablaColaboradores() {
   const [resultado, setResultado] = useState(null);
   const [proyectos, setProyectos] = useState([]);
   const [verInactivos, setVerInactivos] = useState(false);
+  const [ordenPor, setOrdenPor] = useState(null);
 
   const cargar = useCallback(async () => {
     const rl = await apiFetch('/api/lotes', undefined, { mensajeError: 'No se pudieron cargar los colaboradores.' });
@@ -30,7 +52,24 @@ export default function TablaColaboradores() {
   }, []);
 
   const proyectosAbiertos = proyectos.filter(p => p.estado !== 'cerrado');
-  const filasVisibles = filas.filter(l => verInactivos || l.colaborador_estado !== 'inactivo');
+  const filasVisibles = (() => {
+    const visibles = filas.filter(l => verInactivos || l.colaborador_estado !== 'inactivo');
+    if (!ordenPor) return visibles;
+    const factor = ordenPor.dir === 'desc' ? -1 : 1;
+    const conValor = visibles.map(l => ({ l, v: valorDeOrden(l, ordenPor.cabecera) }));
+    const comparar = (a, b) => (typeof a.v === 'string' ? a.v.localeCompare(b.v, 'es', { sensitivity: 'base' }) : a.v - b.v) * factor;
+    const conDato = conValor.filter(x => x.v !== null).sort(comparar);
+    return [...conDato, ...conValor.filter(x => x.v === null)].map(x => x.l);
+  })();
+
+  function alternarOrden(cabecera) {
+    const primera = cabecera.primero || (cabecera.tipo === 'texto' ? 'asc' : 'desc');
+    setOrdenPor(prev => {
+      if (!prev || prev.cabecera.campo !== cabecera.campo) return { cabecera, dir: primera };
+      if (prev.dir === primera) return { cabecera, dir: primera === 'asc' ? 'desc' : 'asc' };
+      return null;
+    });
+  }
 
   function abrirModal() {
     setNuevo({ texto: '', proyectoId: '', puedeSubirFacturasGenerales: false });
@@ -134,16 +173,13 @@ export default function TablaColaboradores() {
       <div className="tabla-movimientos-envoltura" role="table" style={{ marginTop: 8 }}>
         <div role="rowgroup">
           <div role="row" className="fila-tabla-cabecera" style={{ gridTemplateColumns: COLUMNAS }}>
-            <div role="columnheader" className="celda">Nombre</div>
-            <div role="columnheader" className="celda">Correo</div>
-            <div role="columnheader" className="celda">Proyecto</div>
-            <div role="columnheader" className="celda">Subido</div>
-            <div role="columnheader" className="celda">Pagado</div>
-            <div role="columnheader" className="celda">Pendiente</div>
-            <div role="columnheader" className="celda">Ha entrado</div>
-            <div role="columnheader" className="celda">Estado</div>
-            <div role="columnheader" className="celda">Puede invitar</div>
-            <div role="columnheader" className="celda">Sube facturas NOL</div>
+            {CABECERAS.map(c => (
+              <div key={c.campo} role="columnheader" className="celda">
+                <span className="etiqueta-orden" onClick={() => alternarOrden(c)}>
+                  {c.titulo}{ordenPor?.cabecera.campo === c.campo ? (ordenPor.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
         <div role="rowgroup">
