@@ -7,7 +7,8 @@ import { Modal } from './Modal';
 export default function TablaColaboradores() {
   const [filas, setFilas] = useState([]);
   const [modalAbierto, setModalAbierto] = useState(false);
-  const [nuevo, setNuevo] = useState({ nombre: '', usuario: '', puedeSubirFacturasGenerales: false });
+  const [nuevo, setNuevo] = useState({ texto: '', proyectoId: '', puedeSubirFacturasGenerales: false });
+  const [errorLista, setErrorLista] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [proyectos, setProyectos] = useState([]);
@@ -29,31 +30,50 @@ export default function TablaColaboradores() {
   const filasVisibles = filas.filter(l => verInactivos || l.colaborador_estado !== 'inactivo');
 
   function abrirModal() {
-    setNuevo({ nombre: '', usuario: '', puedeSubirFacturasGenerales: false });
+    setNuevo({ texto: '', proyectoId: '', puedeSubirFacturasGenerales: false });
     setResultado(null);
+    setErrorLista(null);
     setModalAbierto(true);
+  }
+
+  function leerLista(texto) {
+    const personas = [];
+    for (const linea of texto.split('\n').map(l => l.trim()).filter(Boolean)) {
+      const trozos = linea.split(/[,;\t]/).map(t => t.trim()).filter(Boolean);
+      const usuario = trozos.find(t => t.includes('@'));
+      const nombre = trozos.filter(t => t !== usuario).join(' ');
+      if (!usuario || !nombre) return { error: `Falta el nombre o el correo en: "${linea}"` };
+      personas.push({ nombre, usuario });
+    }
+    return personas.length ? { personas } : { error: 'Escribe al menos una persona.' };
   }
 
   async function crear(e) {
     e.preventDefault();
-    if (!nuevo.nombre || !nuevo.usuario) return;
+    const lista = leerLista(nuevo.texto);
+    setErrorLista(lista.error || null);
+    if (lista.error) return;
     setEnviando(true);
     try {
       const r = await apiFetch('/api/lotes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(nuevo),
+        body: JSON.stringify({
+          personas: lista.personas, proyectoId: nuevo.proyectoId || null,
+          puedeSubirFacturasGenerales: nuevo.puedeSubirFacturasGenerales,
+        }),
       }, { mensajeError: 'No se pudo guardar.' });
       if (!r) return;
-      if (r.yaExistia) {
-        setResultado({ tipo: 'existente', nombre: r.colaborador.nombre });
-      } else {
-        setResultado({ tipo: r.correoFallido ? 'invitado_sin_correo' : 'invitado', enlace: r.enlace });
-      }
+      setResultado(r.personas);
       cargar();
     } finally {
       setEnviando(false);
     }
+  }
+
+  function copiarClaves() {
+    const filas = resultado.filter(p => !p.yaExistia).map(p => [p.nombre, p.usuario, p.clave].join('\t'));
+    navigator.clipboard.writeText(filas.join('\n'));
   }
 
   async function cambiarEstado(colaboradorId, estado) {
@@ -156,45 +176,57 @@ export default function TablaColaboradores() {
         </div>
       </div>
 
-      <Modal abierto={modalAbierto} titulo="Añadir colaborador" onCerrar={() => setModalAbierto(false)}>
-        <form onSubmit={crear}>
-          <div style={{ marginBottom: 14 }}>
-            <span className="etiqueta">Nombre</span>
-            <input type="text" placeholder="Nombre y apellidos" value={nuevo.nombre}
-              onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} />
-          </div>
-          <div style={{ marginBottom: 14 }}>
-            <span className="etiqueta">Correo</span>
-            <input type="text" placeholder="correo@ejemplo.com" value={nuevo.usuario}
-              onChange={e => setNuevo({ ...nuevo, usuario: e.target.value })} />
-          </div>
-          <label className="fila dialogo-cuerpo" style={{ gap: 8, cursor: 'pointer', marginBottom: 14, justifyContent: 'flex-start' }}>
-            <input type="checkbox" style={{ width: 'auto' }} checked={nuevo.puedeSubirFacturasGenerales}
-              onChange={e => setNuevo({ ...nuevo, puedeSubirFacturasGenerales: e.target.checked })} />
-            También puede subir facturas pagadas por NOL directamente
-          </label>
-          <p className="dialogo-cuerpo" style={{ marginBottom: 14 }}>
-            Elige él mismo a qué proyecto sube cada factura, no hace falta asignarle uno aquí. Si es una persona nueva, le llega un correo para que elija su propia contraseña. Si ya existe (mismo correo), solo se le actualiza el permiso.
-          </p>
-          <button type="submit" className="secundario" style={{ width: '100%' }} disabled={enviando}>
-            {enviando ? 'Guardando...' : 'Invitar'}
-          </button>
-        </form>
+      <Modal abierto={modalAbierto} titulo="Añadir colaboradores" onCerrar={() => setModalAbierto(false)}>
+        {!resultado && (
+          <form onSubmit={crear}>
+            <div style={{ marginBottom: 14 }}>
+              <span className="etiqueta">Personas (una por línea: nombre, correo)</span>
+              <textarea rows={6} placeholder={'Ana López, ana@ejemplo.com\nBerta Gil, berta@ejemplo.com'} value={nuevo.texto}
+                onChange={e => setNuevo({ ...nuevo, texto: e.target.value })} style={{ width: '100%' }} />
+              {errorLista && <p className="error">{errorLista}</p>}
+            </div>
+            <div style={{ marginBottom: 14 }}>
+              <span className="etiqueta">Proyecto</span>
+              <select value={nuevo.proyectoId} onChange={e => setNuevo({ ...nuevo, proyectoId: e.target.value })}>
+                <option value="">sin proyecto</option>
+                {proyectosAbiertos.map(p => <option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
+              </select>
+            </div>
+            <label className="fila dialogo-cuerpo" style={{ gap: 8, cursor: 'pointer', marginBottom: 14, justifyContent: 'flex-start' }}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={nuevo.puedeSubirFacturasGenerales}
+                onChange={e => setNuevo({ ...nuevo, puedeSubirFacturasGenerales: e.target.checked })} />
+              También pueden subir facturas pagadas por NOL directamente
+            </label>
+            <p className="dialogo-cuerpo" style={{ marginBottom: 14 }}>
+              Las cuentas se crean al momento, sin correo. Se genera una contraseña para cada persona y solo se enseña ahora. Si un correo ya existe, solo se le actualiza el permiso.
+            </p>
+            <button type="submit" className="secundario" style={{ width: '100%' }} disabled={enviando}>
+              {enviando ? 'Creando...' : 'Crear'}
+            </button>
+          </form>
+        )}
 
-        {resultado?.tipo === 'invitado' && (
-          <p className="dialogo-cuerpo" style={{ marginTop: 12 }}>
-            Invitación enviada. Si el correo aún no está configurado, este es el enlace: <a href={resultado.enlace}>{resultado.enlace}</a>
-          </p>
-        )}
-        {resultado?.tipo === 'invitado_sin_correo' && (
-          <p className="dialogo-cuerpo" style={{ marginTop: 12 }}>
-            La invitación está creada, pero no se pudo mandar el correo. Pásale tú este enlace: <a href={resultado.enlace}>{resultado.enlace}</a>
-          </p>
-        )}
-        {resultado?.tipo === 'existente' && (
-          <p className="dialogo-cuerpo" style={{ marginTop: 12 }}>
-            {resultado.nombre} ya tenía cuenta — se ha actualizado sin mandar ningún correo nuevo.
-          </p>
+        {resultado && (
+          <div>
+            <p className="dialogo-cuerpo" style={{ marginBottom: 10 }}>
+              Estas contraseñas solo se ven ahora. Cópialas antes de cerrar.
+            </p>
+            <div className="tabla-movimientos-envoltura" role="table">
+              {resultado.map(p => (
+                <div key={p.usuario} role="row" className="fila-tabla" style={{ gridTemplateColumns: '1fr 1.3fr 1fr' }}>
+                  <div role="cell" className="celda">{p.nombre}</div>
+                  <div role="cell" className="celda muted">{p.usuario}</div>
+                  <div role="cell" className="celda">{p.yaExistia ? <span className="muted">ya tenía cuenta</span> : <code>{p.clave}</code>}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              {resultado.some(p => !p.yaExistia) && (
+                <button type="button" className="secundario" onClick={copiarClaves}>Copiar todo</button>
+              )}
+              <button type="button" className="secundario" onClick={() => setModalAbierto(false)}>Cerrar</button>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

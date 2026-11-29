@@ -6,7 +6,7 @@ import { crearTokenSesion, SESSION_COOKIE } from '../lib/auth.cjs';
 import { analizarFactura } from '../lib/facturaMatcher.cjs';
 import { buscarOCrearLote, subirFacturaLote, listarFacturasDeLote } from '../lib/lotes.cjs';
 import { cerrarProyecto } from '../lib/proyectos.cjs';
-import { actualizarProyectoColaborador, obtenerColaborador } from '../lib/colaboradores.cjs';
+import { actualizarProyectoColaborador, obtenerColaborador, crearColaboradores } from '../lib/colaboradores.cjs';
 import { PATCH as cambiarColaborador } from '../app/api/colaboradores/[id]/route.js';
 import { POST as subirGeneral } from '../app/api/colaborador/facturas-generales/route.js';
 import { GET as verLoteColaboradora } from '../app/api/colaborador/lotes/[id]/route.js';
@@ -141,6 +141,26 @@ describe('el proyecto al que sube cada colaboradora lo marca la administración'
     expect((await cerrado.json()).error).toContain('closed');
 
     await query(`UPDATE colaboradores SET proyecto_id = NULL WHERE id = $1`, [a]);
+  });
+});
+
+describe('crear colaboradores con su proyecto', () => {
+  it('246. se crean con el proyecto marcado y el permiso, y no se crea ninguno si el proyecto está cerrado', async () => {
+    const { proyectoId } = await montar();
+    const nuevas = await crearColaboradores(
+      [{ nombre: 'Nueva A', usuario: CORREO_A.replace('colab-a', 'colab-a2') }],
+      { proyectoId, puedeSubirFacturasGenerales: true }
+    );
+    const { rows: [c] } = await query(`SELECT proyecto_id, puede_subir_facturas_generales FROM colaboradores WHERE usuario = $1`, [nuevas[0].usuario]);
+    expect(String(c.proyecto_id)).toBe(String(proyectoId));
+    expect(c.puede_subir_facturas_generales).toBe(true);
+
+    await cerrarProyecto(proyectoId);
+    await expect(crearColaboradores([{ nombre: 'Nueva B', usuario: 'prueba-colab-b2@ejemplo.test' }], { proyectoId }))
+      .rejects.toMatchObject({ status: 409 });
+    const { rows } = await query(`SELECT 1 FROM colaboradores WHERE usuario = 'prueba-colab-b2@ejemplo.test'`);
+    expect(rows).toHaveLength(0);
+    await query(`DELETE FROM colaboradores WHERE usuario = $1`, [nuevas[0].usuario]);
   });
 });
 

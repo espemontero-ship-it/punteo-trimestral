@@ -1,6 +1,7 @@
 const { listarTodosLosLotes } = require('../../../lib/lotes.cjs');
-const { altaColaborador } = require('../../../lib/colaboradores.cjs');
-const { obtenerSesion } = require('../../../lib/auth.cjs');
+const { crearColaboradores } = require('../../../lib/colaboradores.cjs');
+
+const MAX_PERSONAS = 200;
 
 export async function GET() {
   const lotes = await listarTodosLosLotes();
@@ -8,21 +9,25 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  const sesion = await obtenerSesion(request);
-  const { nombre, usuario, proyectoId, puedeSubirFacturasGenerales } = await request.json();
-  if (!nombre || !usuario) {
+  const { personas, proyectoId, puedeSubirFacturasGenerales } = await request.json();
+  if (!Array.isArray(personas) || personas.length === 0) {
     return Response.json({ error: 'Faltan nombre y correo.' }, { status: 400 });
+  }
+  if (personas.length > MAX_PERSONAS) {
+    return Response.json({ error: `Máximo ${MAX_PERSONAS} personas de una vez.` }, { status: 400 });
+  }
+  const limpias = personas.map(p => ({ nombre: String(p?.nombre || '').trim(), usuario: String(p?.usuario || '').trim() }));
+  const mala = limpias.find(p => !p.nombre || !p.usuario.includes('@'));
+  if (mala) {
+    return Response.json({ error: `Falta el nombre o el correo de "${mala.nombre || mala.usuario}".` }, { status: 400 });
   }
 
   try {
-    const resultado = await altaColaborador({
-      nombre, usuario, proyectoId: proyectoId || null,
-      puedeSubirFacturasGenerales: !!puedeSubirFacturasGenerales,
-      invitadoPor: sesion?.colaboradorId || null,
+    const resultado = await crearColaboradores(limpias, {
+      proyectoId: proyectoId || null, puedeSubirFacturasGenerales: !!puedeSubirFacturasGenerales,
     });
-    return Response.json({ ok: true, ...resultado });
+    return Response.json({ ok: true, personas: resultado });
   } catch (err) {
-    if (err.code === '23505') return Response.json({ error: 'Ya existe un colaborador con ese correo.' }, { status: 409 });
     if (err.status) return Response.json({ error: err.message }, { status: err.status });
     throw err;
   }

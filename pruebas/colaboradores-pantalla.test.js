@@ -81,50 +81,50 @@ describe('la tabla de colaboradores', () => {
     await waitFor(() => expect(red.hacia('/api/lotes').filter(l => l.metodo === 'GET').length).toBeGreaterThanOrEqual(4));
   });
 
-  it('322. invitar a alguien nuevo exige nombre y correo, y enseña el enlace por si el correo no está configurado', async () => {
-    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, enlace: 'https://app.test/invitacion/abc123' } });
-    render(<TablaColaboradores />);
-
+  const abrirYEscribir = texto => {
     fireEvent.click(screen.getByRole('button', { name: '+ Añadir colaborador' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
+    fireEvent.change(screen.getByPlaceholderText(/ana@ejemplo.com/), { target: { value: texto } });
+  };
+
+  it('322. añadir gente exige nombre y correo en cada línea, y manda toda la lista de una vez con proyecto y permiso', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, personas: [] }, '/api/proyectos': proyectosAbiertos });
+    render(<TablaColaboradores />);
+    abrirYEscribir('Carla Ruiz sin correo');
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
+    expect(await screen.findByText(/Falta el nombre o el correo en: "Carla Ruiz sin correo"/)).toBeTruthy();
     expect(red.hacia('/api/lotes').filter(l => l.metodo === 'POST')).toHaveLength(0);
 
-    fireEvent.change(screen.getByPlaceholderText('Nombre y apellidos'), { target: { value: 'Carla Ruiz' } });
-    fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'carla@ejemplo.test' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /También puede subir/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
+    fireEvent.change(screen.getByPlaceholderText(/ana@ejemplo.com/), { target: { value: 'Carla Ruiz, carla@ejemplo.test\nDavid Gil;david@ejemplo.test\n\n' } });
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'Wield 2' }).length).toBeGreaterThan(0));
+    const [selectorProyecto] = screen.getAllByRole('combobox').filter(s => s.querySelector('option[value=""]')?.textContent === 'sin proyecto' && s.closest('form'));
+    fireEvent.change(selectorProyecto, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /También pueden subir/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
 
     await waitFor(() => expect(red.hacia('/api/lotes').filter(l => l.metodo === 'POST')).toHaveLength(1));
-    expect(red.hacia('/api/lotes').filter(l => l.metodo === 'POST')[0].cuerpo).toEqual({ nombre: 'Carla Ruiz', usuario: 'carla@ejemplo.test', puedeSubirFacturasGenerales: true });
-    expect(await screen.findByRole('link', { name: 'https://app.test/invitacion/abc123' })).toBeTruthy();
+    expect(red.hacia('/api/lotes').filter(l => l.metodo === 'POST')[0].cuerpo).toEqual({
+      personas: [{ nombre: 'Carla Ruiz', usuario: 'carla@ejemplo.test' }, { nombre: 'David Gil', usuario: 'david@ejemplo.test' }],
+      proyectoId: '5', puedeSubirFacturasGenerales: true,
+    });
   });
 
-  it('322b. si el correo falla, lo dice y enseña el enlace para pasárselo a mano', async () => {
-    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, enlace: 'https://app.test/invitacion/zzz', correoFallido: true } });
+  it('323. enseña la contraseña de cada persona nueva, avisa de quien ya tenía cuenta, y deja copiarlas', async () => {
+    const escribir = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText: escribir } });
+    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, personas: [
+      { nombre: 'Carla Ruiz', usuario: 'carla@ejemplo.test', yaExistia: false, clave: 'abcDEF2345' },
+      { nombre: 'Ana López', usuario: 'ana@ejemplo.test', yaExistia: true },
+    ] } });
     render(<TablaColaboradores />);
+    abrirYEscribir('Carla Ruiz, carla@ejemplo.test\nAna López, ana@ejemplo.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Añadir colaborador' }));
-    fireEvent.change(screen.getByPlaceholderText('Nombre y apellidos'), { target: { value: 'Carla Ruiz' } });
-    fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'carla@ejemplo.test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
-
-    expect(await screen.findByText(/no se pudo mandar el correo/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'https://app.test/invitacion/zzz' })).toBeTruthy();
-    expect(screen.queryByText(/Invitación enviada/)).toBeNull();
+    expect(await screen.findByText('abcDEF2345')).toBeTruthy();
+    expect(screen.getByText('ya tenía cuenta')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar todo' }));
+    expect(escribir).toHaveBeenCalledWith('Carla Ruiz\tcarla@ejemplo.test\tabcDEF2345');
   });
 
-  it('323. si ya tenía cuenta lo dice, sin mandar ninguna invitación nueva', async () => {
-    red = fetchDeMentira({ '/api/lotes': { lotes: [], ok: true, yaExistia: true, colaborador: { nombre: 'Ana López' } } });
-    render(<TablaColaboradores />);
-
-    fireEvent.click(screen.getByRole('button', { name: '+ Añadir colaborador' }));
-    fireEvent.change(screen.getByPlaceholderText('Nombre y apellidos'), { target: { value: 'Ana López' } });
-    fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'ana@ejemplo.test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
-
-    expect(await screen.findByText(/Ana López ya tenía cuenta/)).toBeTruthy();
-    expect(screen.queryByText(/Invitación enviada/)).toBeNull();
-  });
 });
 
 const unPdf = (nombre = 'ticket.pdf', contenido = 'x') => new File([contenido], nombre, { type: 'application/pdf' });

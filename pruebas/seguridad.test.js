@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { crearTokenSesion, leerSesion, obtenerSesion, SESSION_COOKIE } from '../lib/auth.cjs';
 import { crearInvitacion, crearRestablecimiento, verTokenPendiente, consumirToken } from '../lib/tokens.cjs';
-import { verificarColaborador, actualizarEstadoColaborador, altaColaborador, obtenerColaborador } from '../lib/colaboradores.cjs';
+import { verificarColaborador, actualizarEstadoColaborador, crearColaboradores, obtenerColaborador } from '../lib/colaboradores.cjs';
 import { proxy } from '../proxy.js';
 import { query } from '../lib/db.cjs';
 
@@ -217,26 +217,25 @@ describe('las colaboradoras', () => {
     expect((await obtenerColaborador(id)).estado).toBe('inactivo');
   });
 
-  it('142. dar de alta a alguien nuevo crea su invitación sin mandar ningún correo real', async () => {
-    const registro = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    const alta = await altaColaborador({ nombre: 'Persona de prueba seguridad', usuario: USUARIO, invitadoPor: null });
+  it('142. dar de alta a alguien nuevo crea su cuenta al momento, con una contraseña que le sirve para entrar y sin ninguna invitación', async () => {
+    const [alta] = await crearColaboradores([{ nombre: 'Persona de prueba seguridad', usuario: USUARIO }]);
 
     expect(alta.yaExistia).toBe(false);
-    expect(alta.enlace).toMatch(/\/invitacion\/[0-9a-f]{64}$/);
-    expect(registro.mock.calls.some(l => String(l[0]).includes('no se envía correo real'))).toBe(true);
-    const { rows } = await query(`SELECT 1 FROM tokens_acceso WHERE usuario = $1 AND tipo = 'invitacion'`, [USUARIO]);
-    expect(rows).toHaveLength(1);
-  });
-
-  it('143. si ya existe, no se le invita otra vez, y se le puede dar el permiso de facturas generales', async () => {
-    const id = await crear();
-
-    const alta = await altaColaborador({ nombre: 'Persona de prueba seguridad', usuario: USUARIO, puedeSubirFacturasGenerales: true });
-
-    expect(alta.yaExistia).toBe(true);
-    expect((await obtenerColaborador(id)).puede_subir_facturas_generales).toBe(true);
+    expect(alta.clave).toMatch(/^[A-Za-z0-9]{10}$/);
+    expect(await verificarColaborador(USUARIO, alta.clave)).toMatchObject({ usuario: USUARIO, rol: 'colaborador', estado: 'activo' });
+    expect(await verificarColaborador(USUARIO, 'otra')).toBeNull();
     const { rows } = await query(`SELECT 1 FROM tokens_acceso WHERE usuario = $1`, [USUARIO]);
     expect(rows).toHaveLength(0);
+  });
+
+  it('143. si ya existe, no se crea otra cuenta ni se cambia su contraseña, y se le puede dar el permiso de facturas generales', async () => {
+    const id = await crear();
+
+    const [alta] = await crearColaboradores([{ nombre: 'Persona de prueba seguridad', usuario: USUARIO }], { puedeSubirFacturasGenerales: true });
+
+    expect(alta.yaExistia).toBe(true);
+    expect(alta.clave).toBeUndefined();
+    expect((await obtenerColaborador(id)).puede_subir_facturas_generales).toBe(true);
+    expect(await verificarColaborador(USUARIO, 'clave-buena')).not.toBeNull();
   });
 });

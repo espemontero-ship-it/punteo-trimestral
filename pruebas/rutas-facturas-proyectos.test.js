@@ -160,7 +160,10 @@ describe('los lotes de las colaboradoras', () => {
   it('181. dar de alta sin nombre o sin correo da error', async () => {
     const alta = cuerpo => altaLote(new NextRequest('http://app.test/api/lotes', { method: 'POST', body: JSON.stringify(cuerpo) }));
 
-    expect((await alta({ nombre: 'Solo nombre' })).status).toBe(400);
-    expect((await alta({ usuario: 'solo@correo.test' })).status).toBe(400);
+    expect((await alta({})).status).toBe(400);
+    expect((await alta({ personas: [] })).status).toBe(400);
+    expect((await alta({ personas: [{ nombre: 'Solo nombre' }] })).status).toBe(400);
+    expect((await alta({ personas: [{ usuario: 'solo@correo.test' }] })).status).toBe(400);
+    expect((await alta({ personas: [{ nombre: 'Sin arroba', usuario: 'no-es-un-correo' }] })).status).toBe(400);
   });
 });
