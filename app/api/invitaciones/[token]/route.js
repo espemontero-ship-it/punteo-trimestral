@@ -30,7 +30,7 @@ export async function POST(request, { params }) {
   let colaborador;
   try {
     ({ colaborador } = await crearColaboradorDesdeInvitacion(
-      invitacion.nombre, invitacion.usuario, hash, invitacion.puede_subir_facturas_generales
+      invitacion.nombre, invitacion.usuario, hash, invitacion.puede_subir_facturas_generales, invitacion.proyecto_id
     ));
   } catch (err) {
     if (err.code === '23505') return Response.json({ error: 'Ya existe una cuenta con ese correo.' }, { status: 409 });

@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS proyectos (
   creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE colaboradores ADD COLUMN IF NOT EXISTS proyecto_id BIGINT REFERENCES proyectos(id);
+
 CREATE TABLE IF NOT EXISTS tokens_acceso (
   id BIGSERIAL PRIMARY KEY,
   tipo TEXT NOT NULL,

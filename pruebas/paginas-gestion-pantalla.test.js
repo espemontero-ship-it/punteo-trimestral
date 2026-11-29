@@ -171,10 +171,9 @@ describe('la página de un lote (administración)', () => {
 });
 
 describe('la página de la colaboradora', () => {
-  const base = { nombre: 'Ana', lotes: [], puedeInvitar: false, puedeSubirFacturasGenerales: false };
+  const base = { nombre: 'Ana', proyecto: { id: 5, nombre: 'Wield 2', estado: 'abierto' }, lotes: [], puedeInvitar: false, puedeSubirFacturasGenerales: false };
   const montar = (cambios = {}, extra = {}) => {
     vi.stubGlobal('fetch', respuestas({
-      '/api/colaborador/proyectos': { proyectos: [{ id: 5, nombre: 'Wield 2' }] },
       '/api/colaborador/lotes/7': { lote: { id: 7, evento: 'Wield 2', proyecto_id: 5, proyecto_estado: 'abierto' }, facturas: [unaFacturaDeLote({ concepto: 'gasolina' })], pagos: [unPago()], totales: { totalAceptado: 45, totalPagado: 0, totalRechazado: 0, totalConciliado: 0, pendienteDePagar: 45 } },
       '/api/colaborador/lotes': { ...base, ...cambios },
       ...extra,

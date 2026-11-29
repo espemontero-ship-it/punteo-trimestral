@@ -10,6 +10,8 @@ export default function TablaColaboradores() {
   const [nuevo, setNuevo] = useState({ nombre: '', usuario: '', puedeSubirFacturasGenerales: false });
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
+  const [proyectos, setProyectos] = useState([]);
+  const [verInactivos, setVerInactivos] = useState(false);
 
   const cargar = useCallback(async () => {
     const rl = await apiFetch('/api/lotes', undefined, { mensajeError: 'No se pudieron cargar los colaboradores.' });
@@ -17,6 +19,14 @@ export default function TablaColaboradores() {
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    apiFetch('/api/proyectos', undefined, { mensajeError: 'No se pudieron cargar los proyectos.' })
+      .then(r => setProyectos((r && r.proyectos) || []));
+  }, []);
+
+  const proyectosAbiertos = proyectos.filter(p => p.estado !== 'cerrado');
+  const filasVisibles = filas.filter(l => verInactivos || l.colaborador_estado !== 'inactivo');
 
   function abrirModal() {
     setNuevo({ nombre: '', usuario: '', puedeSubirFacturasGenerales: false });
@@ -73,19 +83,34 @@ export default function TablaColaboradores() {
     if (r) cargar();
   }
 
+  async function cambiarProyecto(colaboradorId, proyectoId) {
+    const r = await apiFetch(`/api/colaboradores/${colaboradorId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ proyectoId: proyectoId || null }),
+    }, { mensajeError: 'No se pudo cambiar el proyecto.' });
+    if (r) cargar();
+  }
+
   return (
     <div>
       <div className="fila" style={{ marginBottom: 8 }}>
         <div>
           <strong>Colaboradores</strong>
-          <p className="muted" style={{ margin: '4px 0 0' }}>Una fila por persona; quien ya haya subido algo a varios proyectos aparece una fila por proyecto.</p>
+          <p className="muted" style={{ margin: '4px 0 0' }}>Una fila por persona. El proyecto es al que sube sus facturas; lo que ya subió a proyectos anteriores se queda en ellos.</p>
         </div>
-        <button type="button" className="secundario" onClick={abrirModal}>+ Añadir colaborador</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <label className="toggle-pendientes">
+            <input type="checkbox" checked={verInactivos} onChange={e => setVerInactivos(e.target.checked)} />
+            Ver inactivos
+          </label>
+          <button type="button" className="secundario" onClick={abrirModal}>+ Añadir colaborador</button>
+        </div>
       </div>
 
       <div className="tabla-movimientos-envoltura" role="table" style={{ marginTop: 8 }}>
         <div role="rowgroup">
-          <div role="row" className="fila-tabla-cabecera" style={{ gridTemplateColumns: '1fr 1fr 130px 90px 110px 140px' }}>
+          <div role="row" className="fila-tabla-cabecera" style={{ gridTemplateColumns: '1fr 1fr 170px 90px 110px 140px' }}>
             <div role="columnheader" className="celda">Nombre</div>
             <div role="columnheader" className="celda">Correo</div>
             <div role="columnheader" className="celda">Proyecto</div>
@@ -95,13 +120,19 @@ export default function TablaColaboradores() {
           </div>
         </div>
         <div role="rowgroup">
-          {filas.map(l => (
-            <div key={l.id || `c${l.colaborador_id}`} role="row" className="fila-tabla" style={{ gridTemplateColumns: '1fr 1fr 130px 90px 110px 140px' }}>
+          {filasVisibles.map(l => (
+            <div key={l.colaborador_id} role="row" className="fila-tabla" style={{ gridTemplateColumns: '1fr 1fr 170px 90px 110px 140px' }}>
               <div role="cell" className="celda">
                 {l.id ? <a href={`/lotes/${l.id}`} style={{ color: 'inherit' }}>{l.colaborador_nombre}</a> : l.colaborador_nombre}
               </div>
               <div role="cell" className="celda muted">{l.colaborador_usuario}</div>
-              <div role="cell" className="celda muted">{l.evento || '—'}</div>
+              <div role="cell" className="celda">
+                <select className="select-estado" value={l.proyecto_id ? String(l.proyecto_id) : ''} onChange={e => cambiarProyecto(l.colaborador_id, e.target.value)}>
+                  <option value="">sin proyecto</option>
+                  {l.proyecto_id && l.proyecto_estado === 'cerrado' && <option value={String(l.proyecto_id)} disabled>{l.evento} (cerrado)</option>}
+                  {proyectosAbiertos.map(p => <option key={p.id} value={String(p.id)}>{p.nombre}</option>)}
+                </select>
+              </div>
               <div role="cell" className="celda">
                 <select className="select-estado" value={l.colaborador_estado} onChange={e => cambiarEstado(l.colaborador_id, e.target.value)}>
                   <option value="activo">activo</option>

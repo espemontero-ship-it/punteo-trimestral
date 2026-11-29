@@ -1,29 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { uploadPresigned } from '@vercel/blob/client';
 import { huellaDeArchivo, facturaConEseArchivo } from '../lib/huella';
 
-export default function SubirFacturaColaborador({ proyectoId, puedeSubirFacturasGenerales, onSubida }) {
+export default function SubirFacturaColaborador({ proyecto, puedeSubirFacturasGenerales, onSubida }) {
   const inputRef = useRef(null);
   const [archivos, setArchivos] = useState([]);
   const [concepto, setConcepto] = useState('');
   const [quienPaga, setQuienPaga] = useState('colaborador');
-  const [proyectoSeleccionado, setProyectoSeleccionado] = useState(proyectoId || '');
-  const [proyectos, setProyectos] = useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const [mensaje, setMensaje] = useState(null);
 
-  useEffect(() => {
-    fetch('/api/colaborador/proyectos').then(r => r.json()).then(d => setProyectos(d.proyectos || []));
-  }, []);
-
-  useEffect(() => { setProyectoSeleccionado(proyectoId || ''); }, [proyectoId]);
+  const sinProyecto = !proyecto;
+  const cerrado = proyecto?.estado === 'cerrado';
 
   async function onSubmit(e) {
     e.preventDefault();
     if (archivos.length === 0) { setMensaje('Choose a file first.'); return; }
-    if (!proyectoSeleccionado) { setMensaje('Choose a project first.'); return; }
     setSubiendo(true);
     setMensaje(null);
     const problemas = [];
@@ -45,7 +39,7 @@ export default function SubirFacturaColaborador({ proyectoId, puedeSubirFacturas
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               rutaBlob: blob.url, nombreOriginal: archivo.name, concepto,
-              proyectoId: proyectoSeleccionado, quienPaga: puedeSubirFacturasGenerales ? quienPaga : 'colaborador',
+              quienPaga: puedeSubirFacturasGenerales ? quienPaga : 'colaborador',
             }),
           });
           const data = await res.json();
@@ -94,10 +88,13 @@ export default function SubirFacturaColaborador({ proyectoId, puedeSubirFacturas
         Amount, supplier and date are read from the invoice itself. You can correct them afterwards.
       </p>
       <div style={{ height: 8 }} />
-      <select value={proyectoSeleccionado} onChange={e => setProyectoSeleccionado(e.target.value)}>
-        <option value="">Choose project...</option>
-        {proyectos.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-      </select>
+      <p style={{ margin: 0 }}>
+        {sinProyecto
+          ? 'Your project has not been set yet. Ask the administration.'
+          : cerrado
+            ? `Your project (${proyecto.nombre}) is closed. Ask the administration for the new one.`
+            : `Uploading to: ${proyecto.nombre}`}
+      </p>
 
       {puedeSubirFacturasGenerales && (
         <>
@@ -110,7 +107,7 @@ export default function SubirFacturaColaborador({ proyectoId, puedeSubirFacturas
       )}
 
       <div style={{ height: 8 }} />
-      <button className="grande" type="submit" disabled={subiendo}>{subiendo ? 'Uploading...' : (archivos.length > 1 ? `Upload ${archivos.length} invoices` : 'Upload invoice')}</button>
+      <button className="grande" type="submit" disabled={subiendo || sinProyecto || cerrado}>{subiendo ? 'Uploading...' : (archivos.length > 1 ? `Upload ${archivos.length} invoices` : 'Upload invoice')}</button>
       {mensaje && <p className="muted" style={{ marginTop: 8 }}>{mensaje}</p>}
     </form>
   );

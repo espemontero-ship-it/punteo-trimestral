@@ -9,6 +9,7 @@ import Ayuda from '../components/Ayuda';
 export default function ColaboradorPage() {
   const [nombre, setNombre] = useState('');
   const [lotes, setLotes] = useState(null);
+  const [proyecto, setProyecto] = useState(null);
   const [loteId, setLoteId] = useState(null);
   const [lote, setLote] = useState(null);
   const [facturas, setFacturas] = useState([]);
@@ -24,6 +25,7 @@ export default function ColaboradorPage() {
     const r = await fetch('/api/colaborador/lotes').then(res => res.json());
     setNombre(r.nombre || '');
     setLotes(r.lotes || []);
+    setProyecto(r.proyecto || null);
     setPuedeInvitar(!!r.puedeInvitar);
     setPuedeSubirFacturasGenerales(!!r.puedeSubirFacturasGenerales);
     return r.lotes || [];
@@ -111,7 +113,7 @@ export default function ColaboradorPage() {
       </div>
 
       <SubirFacturaColaborador
-        proyectoId={lote?.proyecto_id}
+        proyecto={proyecto}
         puedeSubirFacturasGenerales={puedeSubirFacturasGenerales}
         onSubida={onSubida}
       />

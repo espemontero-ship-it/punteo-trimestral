@@ -12,6 +12,9 @@ export async function GET(request) {
   ]);
   return Response.json({
     lotes, nombre: sesion.nombre,
+    proyecto: colaborador?.proyecto_id
+      ? { id: colaborador.proyecto_id, nombre: colaborador.proyecto_nombre, estado: colaborador.proyecto_estado }
+      : null,
     puedeInvitar: !!colaborador?.puede_invitar,
     puedeSubirFacturasGenerales: !!colaborador?.puede_subir_facturas_generales,
   });

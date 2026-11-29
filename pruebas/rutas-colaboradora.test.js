@@ -6,6 +6,8 @@ import { crearTokenSesion, SESSION_COOKIE } from '../lib/auth.cjs';
 import { analizarFactura } from '../lib/facturaMatcher.cjs';
 import { buscarOCrearLote, subirFacturaLote, listarFacturasDeLote } from '../lib/lotes.cjs';
 import { cerrarProyecto } from '../lib/proyectos.cjs';
+import { actualizarProyectoColaborador, obtenerColaborador } from '../lib/colaboradores.cjs';
+import { PATCH as cambiarColaborador } from '../app/api/colaboradores/[id]/route.js';
 import { POST as subirGeneral } from '../app/api/colaborador/facturas-generales/route.js';
 import { GET as verLoteColaboradora } from '../app/api/colaborador/lotes/[id]/route.js';
 import { PATCH as corregirFactura, DELETE as retirarFactura } from '../app/api/colaborador/facturas/[id]/route.js';
@@ -24,7 +26,7 @@ async function limpiar() {
   await query(`DELETE FROM facturas WHERE nombre_original LIKE 'PRUEBA-colab%'`);
   await query(`DELETE FROM lotes WHERE colaborador_id IN ${quienes}`, [CORREO_A, CORREO_B]);
   await query(`DELETE FROM colaboradores WHERE usuario IN ($1, $2)`, [CORREO_A, CORREO_B]);
-  await query(`DELETE FROM proyectos WHERE nombre = $1`, [PROYECTO]);
+  await query(`DELETE FROM proyectos WHERE nombre LIKE $1`, [PROYECTO + '%']);
 }
 beforeEach(async () => { process.env.AUTH_SECRET = 'secreto-de-pruebas'; await limpiar(); });
 afterAll(limpiar);
@@ -63,13 +65,12 @@ const estadoRevision = async id => (await query(`SELECT estado_revision FROM fac
 describe('subir una factura general como colaboradora', () => {
   it('240. sin sesión, o con la de la administradora, da 403; y faltan datos da 400 antes de tocar nada', async () => {
     const { a } = await montar();
-    const cuerpo = { rutaBlob: 'https://ejemplo/x.pdf', nombreOriginal: 'x.pdf', proyectoId: 1, quienPaga: 'colaborador' };
+    const cuerpo = { rutaBlob: 'https://ejemplo/x.pdf', nombreOriginal: 'x.pdf', quienPaga: 'colaborador' };
     const subir = (sesion, c) => conSesion('/api/colaborador/facturas-generales', sesion, { metodo: 'POST', cuerpo: c }).then(subirGeneral);
 
     expect((await subir(null, cuerpo)).status).toBe(403);
     expect((await subir({ rol: 'admin' }, cuerpo)).status).toBe(403);
     expect((await subir(comoColab(a), { ...cuerpo, rutaBlob: undefined })).status).toBe(400);
-    expect((await subir(comoColab(a), { ...cuerpo, proyectoId: undefined })).status).toBe(400);
     expect((await subir(comoColab(a), { ...cuerpo, quienPaga: 'otro' })).status).toBe(400);
   });
 
@@ -77,11 +78,69 @@ describe('subir una factura general como colaboradora', () => {
     const { a } = await montar();
 
     const r = await subirGeneral(await conSesion('/api/colaborador/facturas-generales', comoColab(a), {
-      metodo: 'POST', cuerpo: { rutaBlob: 'https://ejemplo/x.pdf', nombreOriginal: 'x.pdf', proyectoId: 1, quienPaga: 'nol' },
+      metodo: 'POST', cuerpo: { rutaBlob: 'https://ejemplo/x.pdf', nombreOriginal: 'x.pdf', quienPaga: 'nol' },
     }));
 
     expect(r.status).toBe(403);
     expect((await r.json()).error).toContain('permiso');
+  });
+});
+
+describe('el proyecto al que sube cada colaboradora lo marca la administración', () => {
+  const subirComo = (id, cuerpo) => conSesion('/api/colaborador/facturas-generales', comoColab(id), {
+    metodo: 'POST', cuerpo: { rutaBlob: 'https://ejemplo/x.pdf', nombreOriginal: 'x.pdf', quienPaga: 'colaborador', ...cuerpo },
+  }).then(subirGeneral);
+
+  it('243. quien tiene el proyecto marcado lo ve, y se puede cambiar a otro abierto o quitar', async () => {
+    const { a, proyectoId } = await montar();
+    const { rows: [otro] } = await query(`INSERT INTO proyectos (nombre) VALUES ($1) RETURNING id`, [PROYECTO + ' siguiente']);
+
+    await actualizarProyectoColaborador(a, proyectoId);
+    expect(String((await obtenerColaborador(a)).proyecto_id)).toBe(String(proyectoId));
+
+    await actualizarProyectoColaborador(a, otro.id);
+    const ahora = await obtenerColaborador(a);
+    expect(String(ahora.proyecto_id)).toBe(String(otro.id));
+    expect(ahora.proyecto_nombre).toBe(PROYECTO + ' siguiente');
+
+    await actualizarProyectoColaborador(a, '');
+    expect((await obtenerColaborador(a)).proyecto_id).toBeNull();
+
+    await query(`UPDATE colaboradores SET proyecto_id = NULL WHERE id = $1`, [a]);
+    await query(`DELETE FROM proyectos WHERE id = $1`, [otro.id]);
+  });
+
+  it('244. no se le puede marcar un proyecto cerrado ni uno que no existe, y por la ruta de administración se cambia igual', async () => {
+    const { a, proyectoId } = await montar();
+    await expect(actualizarProyectoColaborador(a, 999999999)).rejects.toMatchObject({ status: 404 });
+
+    await cerrarProyecto(proyectoId);
+    await expect(actualizarProyectoColaborador(a, proyectoId)).rejects.toMatchObject({ status: 409 });
+    expect((await obtenerColaborador(a)).proyecto_id).toBeNull();
+
+    await query(`UPDATE proyectos SET estado = 'abierto' WHERE id = $1`, [proyectoId]);
+    const r = await cambiarColaborador(
+      await conSesion(`/api/colaboradores/${a}`, { rol: 'admin' }, { metodo: 'PATCH', cuerpo: { proyectoId } }), conId(a)
+    );
+    expect(r.status).toBe(200);
+    expect(String((await obtenerColaborador(a)).proyecto_id)).toBe(String(proyectoId));
+    await query(`UPDATE colaboradores SET proyecto_id = NULL WHERE id = $1`, [a]);
+  });
+
+  it('245. sin proyecto marcado, o con el suyo ya cerrado, no sube nada y se le dice por qué; el que mande en el cuerpo no cuenta', async () => {
+    const { a, proyectoId } = await montar();
+
+    const sin = await subirComo(a, { proyectoId });
+    expect(sin.status).toBe(409);
+    expect((await sin.json()).error).toContain('not been set');
+
+    await actualizarProyectoColaborador(a, proyectoId);
+    await cerrarProyecto(proyectoId);
+    const cerrado = await subirComo(a, { proyectoId });
+    expect(cerrado.status).toBe(409);
+    expect((await cerrado.json()).error).toContain('closed');
+
+    await query(`UPDATE colaboradores SET proyecto_id = NULL WHERE id = $1`, [a]);
   });
 });
 

@@ -14,31 +14,59 @@ let red;
 beforeEach(() => { uploadPresigned.mockClear(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+const proyectosAbiertos = { proyectos: [{ id: 5, nombre: 'Wield 2', estado: 'abierto' }, { id: 6, nombre: 'Glitz 3', estado: 'abierto' }, { id: 4, nombre: 'Viejo 1', estado: 'cerrado' }] };
+
 const lote = (cambios = {}) => ({
-  id: 7, colaborador_id: 3, colaborador_nombre: 'Ana López', colaborador_usuario: 'ana@ejemplo.test', evento: 'Wield 2',
+  id: 7, colaborador_id: 3, colaborador_nombre: 'Ana López', colaborador_usuario: 'ana@ejemplo.test', evento: 'Wield 2', proyecto_id: 5, proyecto_estado: 'abierto',
   colaborador_estado: 'activo', colaborador_puede_invitar: false, colaborador_puede_subir_facturas_generales: false, ...cambios,
 });
 
 describe('la tabla de colaboradores', () => {
-  it('320. enseña una fila por colaboradora con su nombre (enlace a su lote), correo, proyecto y permisos', async () => {
-    red = fetchDeMentira({ '/api/lotes': { lotes: [lote(), lote({ id: null, colaborador_id: 4, colaborador_nombre: 'Berta Gil', colaborador_usuario: 'berta@ejemplo.test', evento: null, colaborador_estado: 'inactivo', colaborador_puede_invitar: true })] } });
+  const berta = () => lote({ id: null, colaborador_id: 4, colaborador_nombre: 'Berta Gil', colaborador_usuario: 'berta@ejemplo.test', evento: null, proyecto_id: null, proyecto_estado: null, colaborador_estado: 'inactivo', colaborador_puede_invitar: true });
+
+  it('320. enseña una fila por colaboradora con su nombre (enlace a su lote), correo, proyecto y permisos; los inactivos no salen hasta marcar "Ver inactivos"', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [lote(), berta()] }, '/api/proyectos': proyectosAbiertos });
     render(<TablaColaboradores />);
 
     expect(await screen.findByRole('link', { name: 'Ana López' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Ana López' }).getAttribute('href')).toBe('/lotes/7');
     expect(screen.getByText('ana@ejemplo.test')).toBeTruthy();
-    expect(screen.getByText('Wield 2')).toBeTruthy();
+    expect(screen.queryByText('Berta Gil')).toBeNull();
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'Glitz 3' }).length).toBeGreaterThan(0));
+    expect(screen.getAllByRole('combobox').map(s => s.value)).toEqual(['5', 'activo', 'no', 'no']);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ver inactivos' }));
     expect(screen.getByText('Berta Gil')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Berta Gil' })).toBeNull();
-    const selects = screen.getAllByRole('combobox');
-    expect(selects.map(s => s.value)).toEqual(['activo', 'no', 'no', 'inactivo', 'si', 'no']);
+    expect(screen.getAllByRole('combobox').map(s => s.value)).toEqual(['5', 'activo', 'no', 'no', '', 'inactivo', 'si', 'no']);
+  });
+
+  it('320b. el desplegable de proyecto solo ofrece los abiertos', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [lote()] }, '/api/proyectos': proyectosAbiertos });
+    render(<TablaColaboradores />);
+    await screen.findByText('Ana López');
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'Glitz 3' }).length).toBe(1));
+    expect(screen.queryByRole('option', { name: 'Viejo 1' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'sin proyecto' })).toBeTruthy();
+  });
+
+  it('320c. cambiar el proyecto manda solo ese cambio a esa colaboradora y recarga la lista', async () => {
+    red = fetchDeMentira({ '/api/lotes': { lotes: [lote()] }, '/api/proyectos': proyectosAbiertos, '/api/colaboradores/3': { ok: true } });
+    render(<TablaColaboradores />);
+    await screen.findByText('Ana López');
+    await waitFor(() => expect(screen.getAllByRole('option', { name: 'Glitz 3' }).length).toBe(1));
+
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '6' } });
+    await waitFor(() => expect(red.hacia('/api/colaboradores/3')).toHaveLength(1));
+    expect(red.hacia('/api/colaboradores/3')[0]).toMatchObject({ metodo: 'PATCH', cuerpo: { proyectoId: '6' } });
+    await waitFor(() => expect(red.hacia('/api/lotes').filter(l => l.metodo === 'GET').length).toBeGreaterThanOrEqual(2));
   });
 
   it('321. cambiar el estado o un permiso manda solo ese cambio a esa colaboradora y recarga la lista', async () => {
     red = fetchDeMentira({ '/api/lotes': { lotes: [lote()] }, '/api/colaboradores/3': { ok: true } });
     render(<TablaColaboradores />);
     await screen.findByText('Ana López');
-    const [estado, invitar, facturasNol] = screen.getAllByRole('combobox');
+    const [, estado, invitar, facturasNol] = screen.getAllByRole('combobox');
 
     fireEvent.change(estado, { target: { value: 'inactivo' } });
     await waitFor(() => expect(red.hacia('/api/colaboradores/3')).toHaveLength(1));
@@ -63,7 +91,7 @@ describe('la tabla de colaboradores', () => {
 
     fireEvent.change(screen.getByPlaceholderText('Nombre y apellidos'), { target: { value: 'Carla Ruiz' } });
     fireEvent.change(screen.getByPlaceholderText('correo@ejemplo.com'), { target: { value: 'carla@ejemplo.test' } });
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /También puede subir/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Invitar' }));
 
     await waitFor(() => expect(red.hacia('/api/lotes').filter(l => l.metodo === 'POST')).toHaveLength(1));
@@ -87,28 +115,36 @@ describe('la tabla de colaboradores', () => {
 
 const unPdf = (nombre = 'ticket.pdf', contenido = 'x') => new File([contenido], nombre, { type: 'application/pdf' });
 const elegirArchivos = (contenedor, ...archivos) => fireEvent.change(contenedor.querySelector('input[type=file]'), { target: { files: archivos } });
-const proyectos = { proyectos: [{ id: 5, nombre: 'Wield 2' }, { id: 6, nombre: 'Glitz 3' }] };
+const suyo = { id: 5, nombre: 'Wield 2', estado: 'abierto' };
 
 describe('subir una factura como colaboradora', () => {
-  it('324. carga la lista de proyectos, y sin archivo o sin proyecto avisa antes de subir nada', async () => {
-    red = fetchDeMentira({ '/api/colaborador/proyectos': proyectos });
-    const { container } = render(<SubirFacturaColaborador onSubida={() => {}} />);
-    expect(await screen.findByRole('option', { name: 'Wield 2' })).toBeTruthy();
+  it('324. dice a qué proyecto sube, sin selector, y sin archivo avisa antes de subir nada', async () => {
+    red = fetchDeMentira({});
+    render(<SubirFacturaColaborador proyecto={suyo} onSubida={() => {}} />);
+    expect(screen.getByText('Uploading to: Wield 2')).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Choose project...' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Upload invoice' }));
     expect(await screen.findByText('Choose a file first.')).toBeTruthy();
-
-    elegirArchivos(container, unPdf());
-    fireEvent.click(screen.getByRole('button', { name: 'Upload invoice' }));
-    expect(await screen.findByText('Choose a project first.')).toBeTruthy();
     expect(uploadPresigned).not.toHaveBeenCalled();
+  });
+
+  it('324b. sin proyecto marcado, o con el suyo cerrado, lo dice y no deja subir', () => {
+    red = fetchDeMentira({});
+    const sin = render(<SubirFacturaColaborador proyecto={null} onSubida={() => {}} />);
+    expect(screen.getByText('Your project has not been set yet. Ask the administration.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload invoice' }).disabled).toBe(true);
+    sin.unmount();
+
+    render(<SubirFacturaColaborador proyecto={{ ...suyo, estado: 'cerrado' }} onSubida={() => {}} />);
+    expect(screen.getByText('Your project (Wield 2) is closed. Ask the administration for the new one.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload invoice' }).disabled).toBe(true);
   });
 
   it('325. al subir la manda con su proyecto y descripción, avisa de cuántas se subieron y avisa al padre', async () => {
     const onSubida = vi.fn();
-    red = fetchDeMentira({ '/api/colaborador/proyectos': proyectos, '/api/colaborador/facturas-generales': { tipo: 'lote', id: 9, numero: 12 } });
-    const { container } = render(<SubirFacturaColaborador proyectoId="5" onSubida={onSubida} />);
-    await screen.findByRole('option', { name: 'Glitz 3' });
+    red = fetchDeMentira({ '/api/colaborador/facturas-generales': { tipo: 'lote', id: 9, numero: 12 } });
+    const { container } = render(<SubirFacturaColaborador proyecto={suyo} onSubida={onSubida} />);
 
     elegirArchivos(container, unPdf('gasolina.pdf'));
     fireEvent.change(screen.getByPlaceholderText(/Description/), { target: { value: 'gasolina' } });
@@ -116,21 +152,20 @@ describe('subir una factura como colaboradora', () => {
 
     expect(await screen.findByText('1 invoice(s) uploaded.')).toBeTruthy();
     expect(uploadPresigned.mock.calls[0][2]).toEqual({ access: 'private', handleUploadUrl: '/api/blob-upload' });
-    expect(red.hacia('/api/colaborador/facturas-generales')[0].cuerpo).toMatchObject({
-      nombreOriginal: 'gasolina.pdf', concepto: 'gasolina', proyectoId: '5', quienPaga: 'colaborador',
+    expect(red.hacia('/api/colaborador/facturas-generales')[0].cuerpo).toEqual({
+      rutaBlob: expect.any(String), nombreOriginal: 'gasolina.pdf', concepto: 'gasolina', quienPaga: 'colaborador',
     });
     expect(onSubida).toHaveBeenCalledTimes(1);
   });
 
   it('326. sin el permiso especial no ve el selector de quién paga y siempre paga ella; con él puede elegir que pague la asociación', async () => {
-    red = fetchDeMentira({ '/api/colaborador/proyectos': proyectos, '/api/colaborador/facturas-generales': { tipo: 'lote' } });
-    const sin = render(<SubirFacturaColaborador proyectoId="5" puedeSubirFacturasGenerales={false} onSubida={() => {}} />);
-    await screen.findByRole('option', { name: 'Wield 2' });
+    red = fetchDeMentira({ '/api/colaborador/facturas-generales': { tipo: 'lote' } });
+    const sin = render(<SubirFacturaColaborador proyecto={suyo} puedeSubirFacturasGenerales={false} onSubida={() => {}} />);
     expect(screen.queryByRole('option', { name: 'NOL pays' })).toBeNull();
     sin.unmount();
 
-    const { container } = render(<SubirFacturaColaborador proyectoId="5" puedeSubirFacturasGenerales onSubida={() => {}} />);
-    await screen.findByRole('option', { name: 'NOL pays' });
+    const { container } = render(<SubirFacturaColaborador proyecto={suyo} puedeSubirFacturasGenerales onSubida={() => {}} />);
+    expect(screen.getByRole('option', { name: 'NOL pays' })).toBeTruthy();
     elegirArchivos(container, unPdf());
     fireEvent.change(screen.getByDisplayValue('I pay'), { target: { value: 'nol' } });
     fireEvent.click(screen.getByRole('button', { name: 'Upload invoice' }));
@@ -141,9 +176,8 @@ describe('subir una factura como colaboradora', () => {
 
   it('327. un archivo repetido no se sube y lo dice; un error del servidor sale con su mensaje; si la IA no leyó el importe lo avisa', async () => {
     const onSubida = vi.fn();
-    red = fetchDeMentira({ '/api/colaborador/proyectos': proyectos, '/api/facturas/huella': { existe: true, numero: 3, nombre: 'x.pdf' } });
-    const { container } = render(<SubirFacturaColaborador proyectoId="5" onSubida={onSubida} />);
-    await screen.findByRole('option', { name: 'Wield 2' });
+    red = fetchDeMentira({ '/api/facturas/huella': { existe: true, numero: 3, nombre: 'x.pdf' } });
+    const { container } = render(<SubirFacturaColaborador proyecto={suyo} onSubida={onSubida} />);
 
     elegirArchivos(container, unPdf('repetido.pdf'));
     fireEvent.click(screen.getByRole('button', { name: 'Upload invoice' }));
@@ -155,12 +189,10 @@ describe('subir una factura como colaboradora', () => {
   it('328. si el servidor rechaza la subida, enseña por qué y no avisa al padre', async () => {
     const onSubida = vi.fn();
     vi.stubGlobal('fetch', vi.fn(async url => {
-      const cuerpo = String(url).includes('/api/colaborador/proyectos') ? proyectos
-        : String(url).includes('facturas-generales') ? { error: 'Este proyecto ya está cerrado.' } : { ok: true };
+      const cuerpo = String(url).includes('facturas-generales') ? { error: 'Este proyecto ya está cerrado.' } : { ok: true };
       return { ok: !String(url).includes('facturas-generales'), status: 409, json: async () => cuerpo };
     }));
-    const { container } = render(<SubirFacturaColaborador proyectoId="5" onSubida={onSubida} />);
-    await screen.findByRole('option', { name: 'Wield 2' });
+    const { container } = render(<SubirFacturaColaborador proyecto={suyo} onSubida={onSubida} />);
 
     elegirArchivos(container, unPdf('tarde.pdf'));
     fireEvent.click(screen.getByRole('button', { name: 'Upload invoice' }));

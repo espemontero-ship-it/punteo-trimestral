@@ -7,7 +7,6 @@ import { POST as recuperar } from '../app/api/recuperar/route.js';
 import { POST as restablecer } from '../app/api/restablecer/[token]/route.js';
 import { GET as verInvitacion, POST as aceptarInvitacion } from '../app/api/invitaciones/[token]/route.js';
 import { PATCH as cambiarColaborador } from '../app/api/colaboradores/[id]/route.js';
-import { GET as proyectosDeColaboradora } from '../app/api/colaborador/proyectos/route.js';
 import { GET as lotesDeColaboradora } from '../app/api/colaborador/lotes/route.js';
 import { POST as invitarDesdeColaboradora } from '../app/api/colaborador/invitaciones/route.js';
 import { crearTokenSesion, leerSesion, SESSION_COOKIE } from '../lib/auth.cjs';
@@ -211,7 +210,6 @@ describe('la zona de las colaboradoras', () => {
     const sinSesion = new NextRequest('http://app.test/api/colaborador/lotes');
 
     expect((await lotesDeColaboradora(sinSesion)).status).toBe(403);
-    expect((await proyectosDeColaboradora(sinSesion)).status).toBe(403);
     expect((await lotesDeColaboradora(await conSesion('/api/colaborador/lotes', { rol: 'admin' }))).status).toBe(403);
     expect((await invitarDesdeColaboradora(await conSesion('/api/colaborador/invitaciones', { rol: 'admin' }, {}))).status).toBe(403);
   });
